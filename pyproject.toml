@@ -1,0 +1,9 @@
+[project]
+name = "cs175-2048"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "numba>=0.68.1",
+    "numpy>=2.5.4",
+    "torch>=2.15.0",
+]

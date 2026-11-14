@@ -1,0 +1,22 @@
+# Outputs (regenerate; runs are seeded)
+results/
+board-size/
+
+# Trained weights (~270 MB each)
+weights/
+*.npy
+*.npz
+*.pt
+*.pth
+
+# Python / env
+.venv/
+__pycache__/
+*.pyc
+.numba_cache/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
