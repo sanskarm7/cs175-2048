@@ -355,7 +355,7 @@ def build_heur32(w=XIAO_W):
         line = [(r >> (4 * i)) & 0xF for i in range(4)]
         s = f(0); empty = 0; merges = 0; prev = 0; counter = 0
         for rank in line:
-            s = f(s + rank ** w['sum_pow'])
+            s = f(float(s) + rank ** w['sum_pow'])  # C: float += double, i.e. add in double then round
             if rank == 0:
                 empty += 1
             else:
@@ -369,9 +369,9 @@ def build_heur32(w=XIAO_W):
         ml = f(0); mr = f(0)
         for i in range(1, 4):
             if line[i - 1] > line[i]:
-                ml = f(ml + (line[i - 1] ** w['mono_pow'] - line[i] ** w['mono_pow']))
+                ml = f(float(ml) + (line[i - 1] ** w['mono_pow'] - line[i] ** w['mono_pow']))
             else:
-                mr = f(mr + (line[i] ** w['mono_pow'] - line[i - 1] ** w['mono_pow']))
+                mr = f(float(mr) + (line[i] ** w['mono_pow'] - line[i - 1] ** w['mono_pow']))
         tot = f(w['lost']) + f(w['empty_w']) * f(empty)
         tot = f(tot + f(w['merge_w']) * f(merges))
         tot = f(tot - f(w['mono_w']) * min(ml, mr))
