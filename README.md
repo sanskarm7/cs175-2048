@@ -8,12 +8,12 @@ Learning agents (n-tuple TD, DQN) vs search agents (expectimax, MCTS) on 2048.
     cd code && uv run python test_engine.py  # engine checks
     uv run python bench.py                   # 1-minute speed check
 
-Scripts write to `results/` (git-ignored). Weight files (`*.npy`, `*.pt`) are git-ignored.
+Run scripts from the repo root (e.g. `uv run python code/run_agent.py ...`); they write to `results/` (git-ignored). Weight files (`*.npy`, `*.pt`) are git-ignored.
 
 ## Files (code/)
 - g2048.py: 4x4 engine (64-bit board), agents (random, greedy, corner, Monte Carlo, expectimax with hand heuristic or learned table), TD training. Walls via env `WALLS="5"` or `"0,15"`; use a separate `NUMBA_CACHE_DIR` per wall layout.
 - gN.py: NxN engine for larger boards.
-- train_td.py, train_ntuple.py: n-tuple TD training. `uv run python train_td.py 0.4 10000,30000,100000,300000`
+- train_td.py, train_ntuple.py: n-tuple TD training. `RUN=0 uv run python code/train_ntuple.py nt2m_r0 0.4:1000000,0.04:500000,0.004:500000`
 - run_agent.py: plays one agent on a seed range, saves results/games_<label>.json.
 - mcts.py, run_mcts.py: UCT MCTS with chance nodes. `uv run python run_mcts.py <label> <sims> <C> <K> <first_seed> <n> [threads]`
 - hill_climb.py: tunes the hand heuristic's weights.
