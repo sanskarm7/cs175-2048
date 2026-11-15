@@ -7,7 +7,7 @@ def wilson(k, n, z=1.96):
     return (100*(c-h), 100*(c+h))
 def summary(l):
     r = load(l); s = np.array(r['score']); m = np.array(r['maxrank']); n = len(s)
-    row = dict(label=l, n=n, mean_score=round(s.mean()), score_ci=round(1.96*s.std(ddof=1)/math.sqrt(n)), median=round(float(np.median(s))),
+    row = dict(label=l, n=n, mean_score=round(s.mean()), score_ci=round(1.96*s.std(ddof=1)/math.sqrt(n)) if n > 1 else None, median=round(float(np.median(s))),
                ms_per_move=round(r['ms_per_move_core'], 4), mean_moves=round(np.mean(r['moves'])))
     for t, rk in ((2048, 11), (4096, 12), (8192, 13), (16384, 14)):
         k = int((m >= rk).sum()); lo, hi = wilson(k, n); row[f'r{t}'] = (round(100*k/n, 1), round(lo, 1), round(hi, 1))
