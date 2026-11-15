@@ -385,6 +385,36 @@ TT_SIZE = 1 << TT_BITS
 TT_MAX_PROBE = 64
 
 
+def _unpack_col(row):
+    return (row | (row << 12) | (row << 24) | (row << 36)) & 0x000F000F000F000F
+
+
+def build_xmove():
+    """XOR-delta tables like nneonneo's execute_move: rows 0 left, 1 right; columns 2 up, 3 down (uint64)."""
+    t = np.zeros((4, 65536), np.uint64)
+    for r in range(65536):
+        t[0, r] = r ^ int(LEFT[r]); t[1, r] = r ^ int(RIGHT[r])
+        t[2, r] = _unpack_col(r ^ int(LEFT[r])); t[3, r] = _unpack_col(r ^ int(RIGHT[r]))
+    return t
+
+
+XMOVE = build_xmove()
+
+
+@njit(cache=True, inline='always')
+def x_move(b, d, XM):
+    """Board after move d (0 up, 1 down, 2 left, 3 right), no reward: one transpose for up/down."""
+    m = np.uint64(0xFFFF)
+    if d >= 2:
+        k = d - 2
+        return (b ^ XM[k, b & m] ^ (XM[k, (b >> np.uint64(16)) & m] << np.uint64(16))
+                ^ (XM[k, (b >> np.uint64(32)) & m] << np.uint64(32)) ^ (XM[k, (b >> np.uint64(48)) & m] << np.uint64(48)))
+    t = transpose(b)
+    k = d + 2
+    return (b ^ XM[k, t & m] ^ (XM[k, (t >> np.uint64(16)) & m] << np.uint64(4))
+            ^ (XM[k, (t >> np.uint64(32)) & m] << np.uint64(8)) ^ (XM[k, (t >> np.uint64(48)) & m] << np.uint64(12)))
+
+
 @njit(cache=True, inline='always')
 def heur32_eval(b, H32):
     t = transpose(b)
@@ -414,25 +444,25 @@ def _tt_slot(b):
 
 
 @njit(cache=False)  # loading this recursive search from numba's cache segfaults; compile fresh
-def x_chance(b, curdepth, limit, cprob, tabs, H32, tk, tv, td, ts, stamp, cnt):
+def x_chance(b, curdepth, limit, cprob, XM, H32, tt, stamp, cnt):
     if cprob < np.float32(1e-4) or curdepth >= limit:
         cnt[0] += 1
         return heur32_eval(b, H32)
     if curdepth < 15:
         k = _tt_slot(b)
         for _ in range(TT_MAX_PROBE):
-            if ts[k] != stamp:
+            e = tt[k]
+            if (e.sd >> 4) != stamp:
                 break
-            if tk[k] == b:
-                if td[k] <= curdepth:
+            if e.key == b:
+                if (e.sd & 15) <= curdepth:
                     cnt[1] += 1
-                    return tv[k]
+                    return e.val
                 break
             k = (k + np.int64(1)) & np.int64(TT_SIZE - 1)
     n = count_empty(b)
     cprob = cprob / np.float32(n)
     res = np.float32(0)
-    LEFT, RIGHT, SCORE = tabs
     for i in range(16):
         if (b >> np.uint64(4 * i)) & np.uint64(0xF) == 0:
             for j in range(2):  # a 2 (p 0.9) then a 4 (p 0.1) in this cell
@@ -441,9 +471,9 @@ def x_chance(b, curdepth, limit, cprob, tabs, H32, tk, tv, td, ts, stamp, cnt):
                 # move node (score_move_node): curdepth + 1, best over legal moves, 0 if none
                 best = np.float32(0)
                 for d in range(4):
-                    nb, r = move(s, d, LEFT, RIGHT, SCORE)
+                    nb = x_move(s, d, XM)
                     if nb != s:
-                        v = x_chance(nb, curdepth + 1, limit, cprob * p, tabs, H32, tk, tv, td, ts, stamp, cnt)
+                        v = x_chance(nb, curdepth + 1, limit, cprob * p, XM, H32, tt, stamp, cnt)
                         if v > best:
                             best = v
                 res += best * p
@@ -451,8 +481,8 @@ def x_chance(b, curdepth, limit, cprob, tabs, H32, tk, tv, td, ts, stamp, cnt):
     if curdepth < 15:  # store (overwrite), like trans_table[board] = entry
         k = _tt_slot(b)
         for _ in range(TT_MAX_PROBE):
-            if ts[k] != stamp or tk[k] == b:
-                tk[k] = b; tv[k] = res; td[k] = curdepth; ts[k] = stamp
+            if (tt[k].sd >> 4) != stamp or tt[k].key == b:
+                tt[k].key = b; tt[k].val = res; tt[k].sd = (stamp << 4) | curdepth
                 break
             k = (k + np.int64(1)) & np.int64(TT_SIZE - 1)
         else:
@@ -461,23 +491,23 @@ def x_chance(b, curdepth, limit, cprob, tabs, H32, tk, tv, td, ts, stamp, cnt):
 
 
 @njit(cache=False)
-def x_score_moves(b, tabs, H32, tk, tv, td, ts, stamp, cnt, out):
-    """Fill out[0..3] with nneonneo's score_toplevel_move for each move; returns the next table stamp."""
-    LEFT, RIGHT, SCORE = tabs
+def x_score_moves(b, XM, H32, tt, stamp, cnt, out):
+    """Fill out[0..3] with nneonneo's score_toplevel_move for each move; returns the next table stamp.
+    XM = XMOVE (move tables)."""
     limit = max(3, count_distinct(b) - 2)
     for d in range(4):
-        nb, r = move(b, d, LEFT, RIGHT, SCORE)
+        nb = x_move(b, d, XM)
         if nb == b:
             out[d] = np.float32(0)
         else:
             stamp += 1  # fresh transposition table per root move
-            out[d] = x_chance(nb, 0, limit, np.float32(1.0), tabs, H32, tk, tv, td, ts, stamp, cnt) + np.float32(1e-6)
+            out[d] = x_chance(nb, 0, limit, np.float32(1.0), XM, H32, tt, stamp, cnt) + np.float32(1e-6)
     return stamp
 
 
 @njit(cache=False)
-def x_best_move(b, tabs, H32, tk, tv, td, ts, stamp, cnt, out):
-    stamp = x_score_moves(b, tabs, H32, tk, tv, td, ts, stamp, cnt, out)
+def x_best_move(b, XM, H32, tt, stamp, cnt, out):
+    stamp = x_score_moves(b, XM, H32, tt, stamp, cnt, out)
     best = np.float32(0); best_d = -1
     for d in range(4):
         if out[d] > best:
@@ -485,9 +515,11 @@ def x_best_move(b, tabs, H32, tk, tv, td, ts, stamp, cnt, out):
     return best_d, stamp
 
 
+TT_DTYPE = np.dtype([('key', np.uint64), ('val', np.float32), ('sd', np.int32)])  # 16 bytes per slot
+
+
 def new_tt():
-    return (np.zeros(TT_SIZE, np.uint64), np.zeros(TT_SIZE, np.float32), np.zeros(TT_SIZE, np.int8),
-            np.zeros(TT_SIZE, np.int32))
+    return np.zeros(TT_SIZE, TT_DTYPE)
 
 # ---------------------------------------------------------------- simple agents
 
@@ -620,7 +652,7 @@ def td_train(n_games, seed0, alpha, W, TUPLES, tabs, log_every):
 
 
 @njit(cache=False)
-def play_one_x(seed, tabs, max_moves):
+def play_one_x(seed, tabs, XM, max_moves):
     """One game of the nneonneo-exact expectimax on our engine (same seeding as play_one).
     Returns score, max rank, moves, leaf evals, table hits."""
     LEFT, RIGHT, SCORE = tabs
@@ -628,10 +660,9 @@ def play_one_x(seed, tabs, max_moves):
     b = init_board()
     score = 0.0; moves = 0; stamp = 0
     cnt = np.zeros(3, np.int64); out = np.zeros(4, np.float32)
-    tk = np.zeros(TT_SIZE, np.uint64); tv = np.zeros(TT_SIZE, np.float32)
-    td = np.zeros(TT_SIZE, np.int8); ts = np.zeros(TT_SIZE, np.int32)
+    tt = np.zeros(TT_SIZE, TT_DTYPE)
     while moves < max_moves:
-        d, stamp = x_best_move(b, tabs, HEUR32, tk, tv, td, ts, stamp, cnt, out)
+        d, stamp = x_best_move(b, XM, HEUR32, tt, stamp, cnt, out)
         if d < 0:
             break
         nb, r = move(b, d, LEFT, RIGHT, SCORE)
@@ -642,10 +673,10 @@ def play_one_x(seed, tabs, max_moves):
 
 
 @njit(cache=False, parallel=True)
-def play_many_x(seeds, tabs, max_moves):
+def play_many_x(seeds, tabs, XM, max_moves):
     out = np.zeros((seeds.shape[0], 5), np.float64)
     for i in prange(seeds.shape[0]):
-        s, m, mv, c, h = play_one_x(seeds[i], tabs, max_moves)
+        s, m, mv, c, h = play_one_x(seeds[i], tabs, XM, max_moves)
         out[i, 0] = s; out[i, 1] = m; out[i, 2] = mv; out[i, 3] = c; out[i, 4] = h
     return out
 
