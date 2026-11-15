@@ -6,14 +6,15 @@ First each agent matches its published result on the standard 4x4 board. Then al
 ## Status
 
 **Running now**
-- n-tuple: training 3 networks (2M self-play games each).
-- Flat Monte Carlo and MCTS: playing the 1,000 test games.
+- n-tuple: training 3 networks (2M self-play games each), then testing each on 10,000 games.
 
 **Done**
 - Game engine with walls and larger boards; tests pass.
 - Expectimax (hand heuristic, depth 3): reaches 2048 in 95.5% of games.
 - nneonneo's expectimax (the strongest published hand-heuristic agent) rebuilt in our engine. It picks the same move as the original on 1,174 of 1,174 test boards.
 - n-tuple (300k training games): reaches 2048 in 94.2% of games alone, 97.5% inside depth-2 expectimax.
+- Flat Monte Carlo (200 rollouts per move): reaches 2048 in 89.3% of 1,000 test games. Matches published results.
+- MCTS (400 simulations per move): reaches 2048 in 84.4% of 1,000 test games. Loses to flat Monte Carlo at these settings, but used less time per move.
 
 **Targets (published results to match)**
 - n-tuple: 96.9% reach 2048 alone, 99.8% at depth 2 (Yeh et al.).
@@ -22,7 +23,8 @@ First each agent matches its published result on the standard 4x4 board. Then al
 - MCTS: no published number exists; compare against flat Monte Carlo at the same budget.
 
 **Next**
-- Test the new n-tuple networks against Yeh et al.
+- Compare the new n-tuple networks against Yeh et al.
+- MCTS vs flat Monte Carlo at the same budget per move.
 - Full games: our nneonneo rebuild vs the original on the test seeds.
 - DQN: first working agent, then compare input encodings.
 - Walls: all agents on boards with dead cells.
