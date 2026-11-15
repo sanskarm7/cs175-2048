@@ -1,6 +1,31 @@
 # 2048 agents
 
 Learning agents (n-tuple TD, DQN) vs search agents (expectimax, MCTS) on 2048.
+First each agent matches its published result on the standard 4x4 board. Then all agents play boards with walls (dead cells), which no published work has studied.
+
+## Status
+
+**Running now**
+- n-tuple: training 3 networks (2M self-play games each).
+- Flat Monte Carlo and MCTS: playing the 1,000 test games.
+
+**Done**
+- Game engine with walls and larger boards; tests pass.
+- Expectimax (hand heuristic, depth 3): reaches 2048 in 95.5% of games.
+- nneonneo's expectimax (the strongest published hand-heuristic agent) rebuilt in our engine. It picks the same move as the original on 1,174 of 1,174 test boards.
+- n-tuple (300k training games): reaches 2048 in 94.2% of games alone, 97.5% inside depth-2 expectimax.
+
+**Targets (published results to match)**
+- n-tuple: 96.9% reach 2048 alone, 99.8% at depth 2 (Yeh et al.).
+- Expectimax: nneonneo's agent (100% reach 8192, 94% reach 16384, 36% reach 32768).
+- DQN: beat Li & Peng 2021 (3.9% reach 512). No published DQN reaches 2048.
+- MCTS: no published number exists; compare against flat Monte Carlo at the same budget.
+
+**Next**
+- Test the new n-tuple networks against Yeh et al.
+- Full games: our nneonneo rebuild vs the original on the test seeds.
+- DQN: first working agent, then compare input encodings.
+- Walls: all agents on boards with dead cells.
 
 ## Setup
     brew install uv                          # or: curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -15,6 +40,7 @@ Run scripts from the repo root (e.g. `uv run python code/run_agent.py ...`); the
 - gN.py: NxN engine for larger boards.
 - train_td.py, train_ntuple.py: n-tuple TD training. `RUN=0 uv run python code/train_ntuple.py nt2m_r0 0.4:1000000,0.04:500000,0.004:500000`
 - run_agent.py: plays one agent on a seed range, saves results/games_<label>.json.
+- run_xiao.py, test_xiao.py: run nneonneo/2048-ai (built separately) on our engine; check our rebuild picks the same moves.
 - mcts.py, run_mcts.py: UCT MCTS with chance nodes. `uv run python run_mcts.py <label> <sims> <C> <K> <first_seed> <n> [threads]`
 - hill_climb.py: tunes the hand heuristic's weights.
 - analyze.py: summaries and seed duels (`uv run python analyze.py A:B ...`).
