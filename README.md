@@ -1,22 +1,22 @@
 # 2048 agents
 
 Learning agents (n-tuple TD, DQN) vs search agents (expectimax, MCTS) on 2048.
-First each agent matches its published result on the standard 4x4 board. Then all agents play boards with walls (dead cells), which no published work has studied.
+First each agent matches its published result on the standard 4x4 board. Then all agents play boards with walls (dead cells), which, to our knowledge, no published AI work has studied.
 
 ## Status
 
 **Done**
 - Game engine with walls and larger boards; tests pass.
 - Expectimax (hand heuristic, depth 3): reaches 2048 in 95.5% of games.
-- nneonneo's expectimax (the strongest published hand-heuristic agent) rebuilt in our engine. It picks the same move as the original on 1,174 of 1,174 test boards.
-- n-tuple (3 networks, 2M training games each, 10,000 test games): reaches 2048 in 99.4% of games alone and 99.9% inside depth-2 expectimax. Matches Yeh et al.'s 2048 rates; mean score matches alone (158k vs 160k) but is lower at depth 2 (208k vs 290k, they trained 7.5x longer).
-- Flat Monte Carlo (200 rollouts per move): reaches 2048 in 89.3% of 1,000 test games. Matches published results.
-- MCTS (400 simulations per move): reaches 2048 in 84.4% of 1,000 test games. Loses to flat Monte Carlo at these settings, but used less time per move.
+- nneonneo's expectimax (the strongest published hand-heuristic agent) rebuilt in our engine. It picks the same move as the original on 1,174 of 1,174 sampled boards (not yet checked over full games).
+- n-tuple (3 networks, 2M training games each, 10,000 test games): reaches 2048 in 99.4% of games alone and 99.9% inside depth-2 expectimax, at or above Yeh et al. up to the 8192 tile. Below Yeh at 16384 (7.6% vs 26.3% alone, 33% vs 80% at depth 2) and on mean score (158k vs 160k alone, 208k vs 290k at depth 2). Yeh trained 7.5x longer and used an extra large-tile feature; we have not tested which causes the gap.
+- Flat Monte Carlo (200 random games per possible move): reaches 2048 in 89.3% of 1,000 test games, above the published 80%, but 4096 in 26.8% vs the published 50% (which used half our budget).
+- MCTS (400 simulations per move): reaches 2048 in 84.4% of 1,000 test games. Loses to flat Monte Carlo at these settings, which used up to twice as many random games per move.
 
 **Targets (published results to match)**
-- n-tuple: 96.9% reach 2048 alone, 99.8% at depth 2 (Yeh et al.).
-- Expectimax: nneonneo's agent (100% reach 8192, 94% reach 16384, 36% reach 32768).
-- DQN: beat Li & Peng 2021 (3.9% reach 512). No published DQN reaches 2048.
+- n-tuple: Yeh et al. (same network): 96.9% reach 2048 and 26.3% reach 16384 alone; 99.8% and 79.9% at depth 2.
+- Expectimax: nneonneo's agent (his 100 games: 100% reach 8192, 94% reach 16384, 36% reach 32768; Yeh et al.'s 2,000 games of his program: 28% reach 32768, mean 432,557).
+- DQN: beat Li & Peng 2021 (4.0% reach 512), the weakest documented DQN; stretch: mean score about 11k (Guei et al. 2016). No peer-reviewed DQN reaches 2048.
 - MCTS: no published number exists; compare against flat Monte Carlo at the same budget.
 
 **Next**
@@ -46,4 +46,4 @@ Run scripts from the repo root (e.g. `uv run python code/run_agent.py ...`); the
 - test_engine.py, test_walls.py: engine tests.
 - baselines.sh, extra_runs.sh, mcts_tune.sh: run lists.
 
-Seeds: test 1..1000, tuning 2,000,000+, training 10,000,000+.
+Seeds: test 1..1000 (1..10,000 for fast agents), tuning 2,000,000+, training 10,000,000+.
