@@ -22,7 +22,7 @@ First each agent matches its published result on the standard 4x4 board. Then al
 - MCTS: no published number exists; compare against flat Monte Carlo at the same budget.
 
 **Next**
-- Find out why one n-tuple version 2 run failed, and how often it happens.
+- Copy Jaskowski's TC method exactly (online delayed updates, no big-tile counter; code ready, verified): does it reproduce his published score (~249k greedy at our budget; we are 8-9% below), and was the big-tile counter what broke the failed run?
 - MCTS vs flat Monte Carlo at the same budget per move.
 - DQN: first working agent, then compare input encodings.
 - Walls: all agents on boards with dead cells.
@@ -40,7 +40,7 @@ Run scripts from the repo root (e.g. `uv run python code/run_agent.py ...`); the
 - gN.py: NxN engine for larger boards.
 - train_td.py, train_ntuple.py: n-tuple TD training. `RUN=0 uv run python code/train_ntuple.py nt2m_r0 0.4:1000000,0.04:500000,0.004:500000`
 - run_agent.py: plays one agent on a seed range, saves results/games_<label>.json.
-- ntuple2.py, train_ntuple2.py, run_ntuple2.py, test_ntuple2.py: n-tuple version 2 (TC learning, lambda-returns, big-tile counter). Train to a fixed move budget: `RUN=0 uv run python code/train_ntuple2.py s1_r0 tc 1.0 0.5 1 9.92e9`; test: `uv run python code/run_ntuple2.py <label> weights/s1_r0.npz 1 1 10000`.
+- ntuple2.py, train_ntuple2.py, run_ntuple2.py, test_ntuple2.py, test_delayed.py: n-tuple version 2 (TC learning, lambda-returns, big-tile counter). Train to a fixed move budget: `RUN=0 uv run python code/train_ntuple2.py s1_r0 tc 1.0 0.5 1 9.92e9` (add `UPDATE=delayed H=3` for Jaskowski's online delayed update); test: `uv run python code/run_ntuple2.py <label> weights/s1_r0.npz 1 1 10000`.
 - diag_ntuple.py: prediction error and bias of an n-tuple network by game stage (largest tile).
 - watch_game.py: watch any agent play live in the terminal, or save an animated HTML replay: `uv run python code/watch_game.py --agent heur --depth 3 --seed 7 --html replay.html`
 - run_xiao.py, test_xiao.py: run nneonneo/2048-ai (built separately) on our engine; check our rebuild picks the same moves.
