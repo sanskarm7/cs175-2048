@@ -1,15 +1,17 @@
 """Diagnose where an n-tuple network's predictions go wrong, by game stage (largest tile).
 Plays greedy games and records, at every move, the predicted value of the afterstate, the reward and the largest tile.
-Usage: python3 code/diag_ntuple.py <weights.npy> <label> [first_seed] [n_games]"""
+Usage: python3 code/diag_ntuple.py <weights.npy|weights.npz> <label> [first_seed] [n_games]
+(.npy = original 4x6 network; .npz = ntuple2 network, optionally with the large-tile feature)"""
 import numpy as np, sys, json
 from numba import njit
-from g2048 import TABS, TUPLES, move, spawn, init_board, max_rank, nt_eval
+from g2048 import TABS, TUPLES, move, spawn, init_board, max_rank
+from ntuple2 import eval2  # with no large-tile feature, eval2 == g2048.nt_eval exactly (test_ntuple2.py)
 
 STAGES = [(0, 10, '<2048'), (11, 11, '2048'), (12, 12, '4096'), (13, 13, '8192'), (14, 15, '16384+')]
 
 
 @njit(cache=True)
-def play_record(seed, W, TUPLES, tabs):
+def play_record(seed, W, L, use_lt, TUPLES, tabs):
     """One greedy game. Returns per-move V(afterstate), reward, largest tile of the afterstate, and the final board."""
     LEFT, RIGHT, SCORE = tabs
     np.random.seed(seed)
@@ -21,12 +23,12 @@ def play_record(seed, W, TUPLES, tabs):
         for d in range(4):
             nb, r = move(b, d, LEFT, RIGHT, SCORE)
             if nb != b:
-                v = r + nt_eval(nb, W, TUPLES)
+                v = r + eval2(nb, W, L, use_lt, TUPLES)
                 if v > best:
                     best = v; best_nb = nb; best_r = r; found = True
         if not found:
             break
-        vs[n] = nt_eval(best_nb, W, TUPLES); rs[n] = best_r; ms[n] = max_rank(best_nb); n += 1
+        vs[n] = eval2(best_nb, W, L, use_lt, TUPLES); rs[n] = best_r; ms[n] = max_rank(best_nb); n += 1
         b = spawn(best_nb)
     return vs[:n], rs[:n], ms[:n], b
 
@@ -39,11 +41,14 @@ def main():
     wpath, label = sys.argv[1], sys.argv[2]
     s0 = int(sys.argv[3]) if len(sys.argv) > 3 else 4_000_001
     n = int(sys.argv[4]) if len(sys.argv) > 4 else 1000
-    W = np.load(wpath)
+    if wpath.endswith('.npz'):
+        z = np.load(wpath); W, L, use_lt = z['W'], z['L'], int(z['use_lt'])
+    else:
+        W = np.load(wpath); L = np.zeros(8 ** 5, np.float32); use_lt = 0
     acc = {name: dict(n=0, v=0.0, g=0.0, bias=0.0, abs=0.0, td=0.0) for _, _, name in STAGES}
     deaths = []
     for seed in range(s0, s0 + n):
-        v, r, m, final = play_record(seed, W, TUPLES, TABS)
+        v, r, m, final = play_record(seed, W, L, use_lt, TUPLES, TABS)
         # actual future points after each afterstate: rewards of later moves
         g = np.concatenate([np.cumsum(r[::-1])[::-1][1:], [0.0]])
         # one-step TD error: r_{t+1} + V(s'_{t+1}) - V(s'_t); terminal target 0
