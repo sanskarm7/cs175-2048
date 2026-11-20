@@ -135,6 +135,68 @@ def td_train2(n_games, seed0, mode, alpha, beta, lam, use_lt, W, L, E, A, EL, AL
     return log
 
 
+@njit(cache=True)
+def _cum_error(deltas, j, upto, lam):
+    """Delta_j = sum_{k=0}^{upto} lam^k * deltas[j + k] (Jaskowski 2018, Alg. 3 line 4)."""
+    tot = 0.0; w = 1.0
+    for k in range(upto + 1):
+        tot += w * deltas[j + k]
+        w *= lam
+    return tot
+
+
+@njit(cache=True)
+def td_train_delayed(n_games, seed0, mode, alpha, beta, lam, h, use_lt, W, L, E, A, EL, AL, TUPLES, tabs, log_every):
+    """Online delayed-TD(lambda) / delayed-TC(lambda) of Jaskowski 2018 (Alg. 3 and 4).
+    After every move the TD error of the previous afterstate is computed with the current weights,
+    delta_j = r_{j+1} + V(s'_{j+1}) - V(s'_j) (terminal: delta = -V(s'_last)). Afterstate j is updated once, when it is h
+    moves old, with the cumulative error Delta_j = sum_{k=0}^{h} lam^k delta_{j+k}; at game end the last h afterstates are
+    flushed with the errors available (Alg. 3, FINALLY). In TC mode E and A accumulate Delta (Alg. 4)."""
+    LEFT, RIGHT, SCORE = tabs
+    nblk = n_games // log_every
+    log = np.zeros((nblk, 3), np.float64)
+    path_b = np.empty(200000, np.uint64)
+    deltas = np.empty(200000, np.float64)
+    for g in range(n_games):
+        np.random.seed(seed0 + g)
+        b = init_board()
+        T = 0
+        score = 0.0
+        while True:
+            best_d = -1; best = -1e30; best_nb = b; best_r = 0.0
+            for d in range(4):
+                nb, r = move(b, d, LEFT, RIGHT, SCORE)
+                if nb != b:
+                    v = r + eval2(nb, W, L, use_lt, TUPLES)
+                    if v > best:
+                        best = v; best_d = d; best_nb = nb; best_r = r
+            if best_d < 0:
+                break
+            if T > 0:  # TD error of the previous afterstate, with the current weights
+                deltas[T - 1] = best_r + eval2(best_nb, W, L, use_lt, TUPLES) - eval2(path_b[T - 1], W, L, use_lt, TUPLES)
+                j = T - 1 - h
+                if j >= 0:
+                    update2(path_b[j], _cum_error(deltas, j, h, lam), mode, alpha, beta, W, L, E, A, EL, AL, use_lt, TUPLES)
+            path_b[T] = best_nb; T += 1
+            score += best_r
+            b = spawn(best_nb)
+        if T > 0:
+            deltas[T - 1] = -eval2(path_b[T - 1], W, L, use_lt, TUPLES)  # terminal afterstate: target 0
+            # (if the game is long enough) the afterstate that just became h moves old
+            j = T - 1 - h
+            if j >= 0:
+                update2(path_b[j], _cum_error(deltas, j, h, lam), mode, alpha, beta, W, L, E, A, EL, AL, use_lt, TUPLES)
+            # FINALLY: flush the most recent afterstates with the errors that exist
+            for j in range(max(0, T - h), T):
+                update2(path_b[j], _cum_error(deltas, j, T - 1 - j, lam), mode, alpha, beta, W, L, E, A, EL, AL, use_lt, TUPLES)
+        k = g // log_every
+        if k < nblk:
+            log[k, 0] += score / log_every
+            log[k, 1] += (1.0 if max_rank(b) >= 11 else 0.0) / log_every
+            log[k, 2] += T / log_every
+    return log
+
+
 # ---------------------------------------------------------------- play (greedy d1 or expectimax d2+)
 
 @njit(cache=False)

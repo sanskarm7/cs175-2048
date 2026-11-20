@@ -1,17 +1,19 @@
 """Train the ntuple2 network (TC learning, lambda-returns, optional large-tile feature) to a fixed budget of moves.
 Usage: RUN=k python3 code/train_ntuple2.py <label> <mode td|tc> <alpha_or_beta> <lambda> <large_tile 0|1> <move_budget>
   e.g. RUN=0 python3 code/train_ntuple2.py s1_r0 tc 1.0 0.5 1 9.92e9
+Env UPDATE=delayed (with H, default 3) uses Jaskowski's online delayed-TD/TC(lambda); default UPDATE=offline is the Step 1 update.
 Training seeds start at 10,000,000 + RUN * 100,000,000 (same scheme as train_ntuple.py). Progress checks every
 CHECK_EVERY games on seeds 3,000,001..3,001,000 (never test seeds). Weights: $WDIR/<label>.npz (W, L)."""
 import numpy as np, sys, os, json, time, numba
 from g2048 import TABS, TUPLES
-from ntuple2 import td_train2, play_many2, new_weights2
+from ntuple2 import td_train2, td_train_delayed, play_many2, new_weights2
 
 label, mode_s, rate, lam, use_lt, budget = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5]), float(sys.argv[6])
 mode = {'td': 0, 'tc': 1}[mode_s]
 alpha, beta = (rate, 0.0) if mode == 0 else (0.0, rate)
 run = int(os.environ.get('RUN', '0')); seed0 = 10_000_000 + run * 100_000_000
 wdir = os.environ.get('WDIR', 'weights'); os.makedirs(wdir, exist_ok=True)
+UPDATE = os.environ.get('UPDATE', 'offline'); H = int(os.environ.get('H', '3'))  # offline = Step 1; delayed = Jaskowski Alg. 3/4
 CHUNK = int(os.environ.get('CHUNK', '10000')); CHECK_EVERY = int(os.environ.get('CHECK_EVERY', '100000'))
 numba.set_num_threads(int(os.environ.get('THREADS', '2')))
 
@@ -23,7 +25,7 @@ else:
 check = np.arange(3_000_001, 3_001_001, dtype=np.int64)
 done = 0; moves = 0.0; t0 = time.time(); logs = []; stages = []
 meta = dict(label=label, run=run, seed0=seed0, mode=mode_s, alpha=alpha, beta=beta, lam=lam, large_tile=use_lt,
-            move_budget=budget, chunk=CHUNK, block=1000)
+            move_budget=budget, chunk=CHUNK, block=1000, update=UPDATE, horizon=H if UPDATE == 'delayed' else None)
 
 
 def checkpoint(final=False):
@@ -39,7 +41,10 @@ def checkpoint(final=False):
 
 
 while moves < budget:
-    log = td_train2(CHUNK, seed0 + done, mode, alpha, beta, lam, use_lt, W, L, E, A, EL, AL, TUPLES, TABS, 1000)
+    if UPDATE == 'delayed':
+        log = td_train_delayed(CHUNK, seed0 + done, mode, alpha, beta, lam, H, use_lt, W, L, E, A, EL, AL, TUPLES, TABS, 1000)
+    else:
+        log = td_train2(CHUNK, seed0 + done, mode, alpha, beta, lam, use_lt, W, L, E, A, EL, AL, TUPLES, TABS, 1000)
     logs += log.tolist(); done += CHUNK; moves += float(log[:, 2].sum() * 1000)
     if done % CHECK_EVERY == 0:
         checkpoint()
