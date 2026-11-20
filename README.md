@@ -6,12 +6,12 @@ First each agent matches its published result on the standard 4x4 board. Then al
 ## Status
 
 **Running now**
-- Full games: our nneonneo rebuild vs the original on test seeds 1..100. 0 disagreements so far (66 games, ~967k positions).
+- n-tuple version 2 training (TC learning, multi-step updates, big-tile counter): 3 runs at the same compute as the old ones, then 10,000-game tests.
 
 **Done**
 - Game engine with walls and larger boards; tests pass.
 - Expectimax (hand heuristic, depth 3): reaches 2048 in 95.5% of games.
-- nneonneo's expectimax (the strongest published hand-heuristic agent; follows his public 2048-ai program, MIT license) rebuilt in our engine. It picks the same move as the original on 1,174 of 1,174 sampled boards; the full-game check is running.
+- nneonneo's expectimax (the strongest published hand-heuristic agent; follows his public 2048-ai program, MIT license) rebuilt in our engine. It plays identically to the original at all 1,562,090 positions over 100 test games, and matches the published results (reach 32768: 28% vs 28.25% over 2,000 games in Yeh et al.; median score 387,214 vs 387,222).
 - n-tuple (3 networks, 2M training games each, 10,000 test games): reaches 2048 in 99.4% of games alone and 99.9% inside depth-2 expectimax, at or above Yeh et al. up to the 8192 tile. Below Yeh at 16384 (7.6% vs 26.3% alone, 33% vs 80% at depth 2) and on mean score (158k vs 160k alone, 208k vs 290k at depth 2). Yeh trained 7.5x longer and used an extra large-tile feature; we have not tested which causes the gap.
 - Flat Monte Carlo (200 random games per possible move): reaches 2048 in 89.3% of 1,000 test games, above the published 80%, but 4096 in 26.8% vs the published 50% (which used half our budget).
 - MCTS (400 simulations per move): reaches 2048 in 84.4% of 1,000 test games. Loses to flat Monte Carlo at these settings, which used up to twice as many random games per move.
@@ -25,7 +25,7 @@ First each agent matches its published result on the standard 4x4 board. Then al
 - MCTS: no published number exists; compare against flat Monte Carlo at the same budget.
 
 **Next**
-- Train the new n-tuple version (3 runs, same compute as the old ones) and check the 8192 -> 16384 step.
+- Test the new n-tuple version and check the 8192 -> 16384 step.
 - MCTS vs flat Monte Carlo at the same budget per move.
 - DQN: first working agent, then compare input encodings.
 - Walls: all agents on boards with dead cells.
