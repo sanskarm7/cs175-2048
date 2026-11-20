@@ -5,9 +5,6 @@ First each agent matches its published result on the standard 4x4 board. Then al
 
 ## Status
 
-**Running now**
-- n-tuple version 2 training (TC learning, multi-step updates, big-tile counter): 3 runs at the same compute as the old ones, then 10,000-game tests.
-
 **Done**
 - Game engine with walls and larger boards; tests pass.
 - Expectimax (hand heuristic, depth 3): reaches 2048 in 95.5% of games.
@@ -16,7 +13,7 @@ First each agent matches its published result on the standard 4x4 board. Then al
 - Flat Monte Carlo (200 random games per possible move): reaches 2048 in 89.3% of 1,000 test games, above the published 80%, but 4096 in 26.8% vs the published 50% (which used half our budget).
 - MCTS (400 simulations per move): reaches 2048 in 84.4% of 1,000 test games. Loses to flat Monte Carlo at these settings, which used up to twice as many random games per move.
 - Diagnosis of the n-tuple gap: its predictions are accurate early in the game but over-optimistic once an 8192 is on the board (expects ~78k more points, gets ~45k). It can't tell how late the game is.
-- Next n-tuple version built and tested (code/ntuple2.py): adaptive step sizes per weight (TC learning), multi-step updates, and a big-tile counter. With these switched off it reproduces the old training exactly.
+- n-tuple version 2 (code/ntuple2.py: adaptive step sizes per weight, multi-step updates, big-tile counter; same training compute). Late-game predictions are no longer over-optimistic in any run. In 2 of 3 training runs it reaches 16384 in 53% / 52% of games alone (old version: ~8%, Yeh et al.: 26%) and 82% / 83% at depth 2 (Yeh: 80%), with a depth-2 mean score of 297k / 300k (Yeh: 290k). The third run fell into a trap: it learned to avoid building 16384 and never reaches it. So the recipe works but is not yet reliable.
 
 **Targets (published results to match)**
 - n-tuple: Yeh et al. (same network): 96.9% reach 2048 and 26.3% reach 16384 alone; 99.8% and 79.9% at depth 2.
@@ -25,7 +22,7 @@ First each agent matches its published result on the standard 4x4 board. Then al
 - MCTS: no published number exists; compare against flat Monte Carlo at the same budget.
 
 **Next**
-- Test the new n-tuple version and check the 8192 -> 16384 step.
+- Find out why one n-tuple version 2 run failed, and how often it happens.
 - MCTS vs flat Monte Carlo at the same budget per move.
 - DQN: first working agent, then compare input encodings.
 - Walls: all agents on boards with dead cells.
@@ -45,6 +42,7 @@ Run scripts from the repo root (e.g. `uv run python code/run_agent.py ...`); the
 - run_agent.py: plays one agent on a seed range, saves results/games_<label>.json.
 - ntuple2.py, train_ntuple2.py, run_ntuple2.py, test_ntuple2.py: n-tuple version 2 (TC learning, lambda-returns, big-tile counter). Train to a fixed move budget: `RUN=0 uv run python code/train_ntuple2.py s1_r0 tc 1.0 0.5 1 9.92e9`; test: `uv run python code/run_ntuple2.py <label> weights/s1_r0.npz 1 1 10000`.
 - diag_ntuple.py: prediction error and bias of an n-tuple network by game stage (largest tile).
+- watch_game.py: watch any agent play live in the terminal, or save an animated HTML replay: `uv run python code/watch_game.py --agent heur --depth 3 --seed 7 --html replay.html`
 - run_xiao.py, test_xiao.py: run nneonneo/2048-ai (built separately) on our engine; check our rebuild picks the same moves.
 - mcts.py, run_mcts.py: UCT MCTS with chance nodes. `uv run python run_mcts.py <label> <sims> <C> <K> <first_seed> <n> [threads]`
 - hill_climb.py: tunes the hand heuristic's weights.
