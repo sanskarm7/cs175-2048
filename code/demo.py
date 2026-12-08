@@ -30,14 +30,14 @@ from watch_game import start, step, cells, make_agent
 W = lambda name: os.path.join(a.weights, name)
 if a.preset == 'normal':
     title = 'Normal 4x4 board'
-    agents = [('No knowledge', 'flat Monte Carlo, 100 rollouts', dict(agent='mc', rollouts=100)),
+    agents = [('No knowledge', 'Monte Carlo, 100 rollouts', dict(agent='mc', rollouts=100)),
               ('Hand-written', 'heuristic, 2 moves ahead', dict(agent='heur', depth=2)),
               ('Learned', 'n-tuple network, greedy', dict(agent='ntuple2', weights=W('j1_r0.npz'), depth=1))]
 else:
     title = f'Board with a wall: {a.board} (cell {walls})'
     tag = {'corner': 'wc0', 'edge': 'we1', 'inner': 'wi5', 'two': 'wii510'}[a.board]
     agents = [('Learned, NOT retrained', 'normal-board weights', dict(agent='ntuple2', weights=W('j1_r0.npz'), depth=1)),
-              ('No knowledge', 'flat Monte Carlo, 100 rollouts', dict(agent='mc', rollouts=100)),
+              ('No knowledge', 'Monte Carlo, 100 rollouts', dict(agent='mc', rollouts=100)),
               ('Learned, retrained', 'retrained on this board', dict(agent='ntuple2', weights=W(f'{tag}_j1_r1.npz'), depth=1))]
 
 games = []
