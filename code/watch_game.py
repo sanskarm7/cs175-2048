@@ -9,7 +9,7 @@ import argparse, json, sys, time
 import numpy as np
 from numba import njit
 from g2048 import (TABS, TUPLES, HEUR, HEUR32, XMOVE, move, spawn, init_board, max_rank, simple_move, mc_move,
-                   expectimax_move, x_best_move, new_tt)
+                   expectimax_move, x_best_move, new_tt, HAS_WALLS, WALL_CELLS)
 
 NAMES = {0: 'up', 1: 'down', 2: 'left', 3: 'right'}
 
@@ -66,12 +66,14 @@ COLORS = {0: 250, 1: 230, 2: 229, 3: 216, 4: 209, 5: 203, 6: 196, 7: 228, 8: 227
 
 def draw(b, score, moves, last):
     c = cells(b)
-    out = ['\033[H\033[2J', f'  score {score:>9,.0f}   moves {moves:>6,}   max tile {2 ** max(c):>6}   last move: {last}\n']
+    top = max(v for v in c if not (HAS_WALLS and v == 15))
+    out = ['\033[H\033[2J', f'  score {score:>9,.0f}   moves {moves:>6,}   max tile {2 ** top:>6}   last move: {last}\n']
     for r in range(4):
         row = ''
         for v in c[4 * r:4 * r + 4]:
-            txt = '' if v == 0 else str(2 ** v)
-            col = COLORS.get(v, 129)
+            wall = HAS_WALLS and v == 15
+            txt = 'wall' if wall else ('' if v == 0 else str(2 ** v))
+            col = 240 if wall else COLORS.get(v, 129)
             row += f'\033[48;5;{col}m\033[38;5;16m{txt:^7}\033[0m '
         out.append('  ' + row + '\n')
     sys.stdout.write(''.join(out)); sys.stdout.flush()
@@ -96,7 +98,7 @@ input[type=range] { flex:1; min-width:120px }
 <div class="ctl"><button id="play">Pause</button><button id="slow">Slower</button><button id="fast">Faster</button>
 <input type="range" id="pos" min="0" value="0"></div></div>
 <script>
-const F = %(frames)s;
+const F = %(frames)s; const WALL = %(wall)s;
 const tile = {0:['var(--empty)','#776e65'],1:['#eee4da','#776e65'],2:['#ede0c8','#776e65'],3:['#f2b179','#f9f6f2'],4:['#f59563','#f9f6f2'],
  5:['#f67c5f','#f9f6f2'],6:['#f65e3b','#f9f6f2'],7:['#edcf72','#f9f6f2'],8:['#edcc61','#f9f6f2'],9:['#edc850','#f9f6f2'],10:['#edc53f','#f9f6f2'],
  11:['#edc22e','#f9f6f2']};
@@ -104,11 +106,11 @@ const names = ['up','down','left','right']; const board = document.getElementByI
 pos.max = F.length - 1; for (let i = 0; i < 16; i++) { const d = document.createElement('div'); d.className = 'cell'; board.appendChild(d); }
 let i = 0, playing = true, speed = Math.max(1, Math.round(F.length / 600));
 function show(k) { const f = F[k]; const c = board.children;
- for (let j = 0; j < 16; j++) { const v = f[0][j]; const t = tile[v] || ['#3c3a32','#f9f6f2']; c[j].textContent = v ? 2 ** v : '';
-  c[j].style.background = t[0]; c[j].style.color = t[1]; }
+ for (let j = 0; j < 16; j++) { const v = f[0][j]; const w = WALL && v === 15; const t = w ? ['#5b5248','#d8d0c4'] : (tile[v] || ['#3c3a32','#f9f6f2']);
+  c[j].textContent = w ? 'wall' : (v ? 2 ** v : ''); c[j].style.background = t[0]; c[j].style.color = t[1]; }
  document.getElementById('score').textContent = 'score ' + f[1].toLocaleString();
  document.getElementById('mv').textContent = 'move ' + k.toLocaleString() + ' / ' + (F.length - 1).toLocaleString();
- document.getElementById('mt').textContent = 'max tile ' + 2 ** Math.max(...f[0]);
+ document.getElementById('mt').textContent = 'max tile ' + 2 ** Math.max(...f[0].filter(v => !(WALL && v === 15)));
  document.getElementById('last').textContent = f[2] >= 0 ? 'played: ' + names[f[2]] : 'game over'; pos.value = k; }
 function tick() { if (playing) { i = Math.min(F.length - 1, i + speed); show(i); if (i === F.length - 1) playing = false; } }
 setInterval(tick, 40); show(0);
@@ -143,8 +145,10 @@ def main():
     print(f'\n  {a.agent} (seed {a.seed}): score {score:,.0f}, max tile {2 ** int(max_rank(b))}, {moves:,} moves, {time.time() - t0:.1f} s')
     if a.html:
         title = f'{a.agent}' + (f' depth {a.depth}' if a.agent in ('heur', 'ntuple', 'ntuple2') else '')
-        sub = f'seed {a.seed} &middot; final score {score:,.0f} &middot; max tile {2 ** int(max_rank(b))} &middot; {moves:,} moves'
-        open(a.html, 'w').write(HTML % dict(title=title, sub=sub, frames=json.dumps(frames, separators=(',', ':'))))
+        board = f'walls at cell {",".join(map(str, WALL_CELLS))} &middot; ' if WALL_CELLS else ''
+        sub = f'{board}seed {a.seed} &middot; final score {score:,.0f} &middot; max tile {2 ** int(max_rank(b))} &middot; {moves:,} moves'
+        open(a.html, 'w').write(HTML % dict(title=title, sub=sub, frames=json.dumps(frames, separators=(',', ':')),
+                                            wall='true' if HAS_WALLS else 'false'))
         print(f'  replay saved to {a.html} (open it in a browser)')
 
 
