@@ -28,9 +28,11 @@ N_SPAWN = SPAWN_P.shape[0]
 # Walls: WALLS="0,5" puts a dead cell (code 15) at those cell indices (0..15, row-major). Tiles cannot move into,
 # through or merge with a wall. Like P2, this is frozen at compile time: use a separate NUMBA_CACHE_DIR per layout.
 # With walls on, the largest tile is capped at 16384 (code 14) because code 15 means wall.
+# WALLS="-" turns the wall rules on with no fixed wall cell (boards may then carry walls placed per game, as in
+# ntuple2.td_train_delayed_multi).
 _wl = os.environ.get('WALLS', '').strip()
-WALL_CELLS = [int(x) for x in _wl.split(',')] if _wl else []
-HAS_WALLS = len(WALL_CELLS) > 0
+WALL_CELLS = [int(x) for x in _wl.split(',')] if _wl and _wl != '-' else []
+HAS_WALLS = len(WALL_CELLS) > 0 or _wl == '-'
 WALL_BOARD = np.uint64(sum(15 << (4 * c) for c in WALL_CELLS))
 
 # ---------------------------------------------------------------- tables
