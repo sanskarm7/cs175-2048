@@ -348,13 +348,48 @@ def expectimax_move(b, depth, kind, tabs, HEUR, W, TUPLES, cnt):
 # counted on chance nodes, prune below cumulative probability 1e-4, transposition table (reuse an entry only if it
 # was stored at the same or a shallower curdepth), a fresh table for each root move. Standard spawn rule only (90/10).
 
+def _heur32_segment(seg, w, tot):
+    """Add one wall-free segment's heuristic terms to tot, in float32 like build_heur32 (walls on only)."""
+    f = np.float32
+    s = f(0); empty = 0; merges = 0; prev = 0; counter = 0
+    for rank in seg:
+        s = f(float(s) + rank ** w['sum_pow'])
+        if rank == 0:
+            empty += 1
+        else:
+            if prev == rank:
+                counter += 1
+            elif counter > 0:
+                merges += 1 + counter; counter = 0
+            prev = rank
+    if counter > 0:
+        merges += 1 + counter
+    ml = f(0); mr = f(0)
+    for i in range(1, len(seg)):
+        if seg[i - 1] > seg[i]:
+            ml = f(float(ml) + (seg[i - 1] ** w['mono_pow'] - seg[i] ** w['mono_pow']))
+        else:
+            mr = f(float(mr) + (seg[i] ** w['mono_pow'] - seg[i - 1] ** w['mono_pow']))
+    tot = f(tot + f(w['empty_w']) * f(empty))
+    tot = f(tot + f(w['merge_w']) * f(merges))
+    tot = f(tot - f(w['mono_w']) * min(ml, mr))
+    return f(tot - f(w['sum_w']) * s)
+
+
 def build_heur32(w=XIAO_W):
     """nneonneo's per-row heuristic, accumulated in float32 like 2048.cpp (pow results promoted to double, then
-    rounded into float accumulators)."""
+    rounded into float accumulators). With walls on, each wall-free segment of a line is scored on its own (same
+    weights, the lost-penalty constant once per line), as in build_heur_table; without walls the table is unchanged."""
     f = np.float32
     h = np.zeros(65536, np.float32)
     for r in range(65536):
         line = [(r >> (4 * i)) & 0xF for i in range(4)]
+        if HAS_WALLS:
+            tot = f(w['lost'])
+            for seg, _ in _segments(line):
+                tot = _heur32_segment(seg, w, tot)
+            h[r] = tot
+            continue
         s = f(0); empty = 0; merges = 0; prev = 0; counter = 0
         for rank in line:
             s = f(float(s) + rank ** w['sum_pow'])  # C: float += double, i.e. add in double then round
@@ -431,6 +466,8 @@ def count_distinct(b):
     seen = 0
     for i in range(16):
         seen |= 1 << int((b >> np.uint64(4 * i)) & np.uint64(0xF))
+    if HAS_WALLS:
+        seen &= ~(1 << 15)  # a wall (code 15) is not a tile
     seen >>= 1  # don't count empty cells
     n = 0
     while seen:
