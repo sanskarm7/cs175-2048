@@ -9,7 +9,7 @@ With mode 0 (plain TD), lam = 0 and no large-tile feature, td_train2 reproduces 
 """
 import numpy as np
 from numba import njit, prange
-from g2048 import move, spawn, init_board, max_rank, count_empty, PAT_SIZE, N_PAT
+from g2048 import move, spawn, init_board, max_rank, count_empty, PAT_SIZE, N_PAT, WALL_BOARD
 
 LT_SIZE = 8 ** 5  # counts of 2048..32768 tiles, each capped at 7, in base 8
 
@@ -147,11 +147,20 @@ def _cum_error(deltas, j, upto, lam):
 
 @njit(cache=True)
 def td_train_delayed(n_games, seed0, mode, alpha, beta, lam, h, use_lt, W, L, E, A, EL, AL, TUPLES, tabs, log_every):
+    """Online delayed-TD/TC(lambda) on the compiled board layout (see td_train_delayed_multi)."""
+    starts = np.zeros(1, np.uint64); starts[0] = WALL_BOARD
+    return td_train_delayed_multi(n_games, seed0, starts, mode, alpha, beta, lam, h, use_lt, W, L, E, A, EL, AL, TUPLES, tabs, log_every)
+
+
+@njit(cache=True)
+def td_train_delayed_multi(n_games, seed0, starts, mode, alpha, beta, lam, h, use_lt, W, L, E, A, EL, AL, TUPLES, tabs, log_every):
     """Online delayed-TD(lambda) / delayed-TC(lambda) of Jaskowski 2018 (Alg. 3 and 4).
     After every move the TD error of the previous afterstate is computed with the current weights,
     delta_j = r_{j+1} + V(s'_{j+1}) - V(s'_j) (terminal: delta = -V(s'_last)). Afterstate j is updated once, when it is h
     moves old, with the cumulative error Delta_j = sum_{k=0}^{h} lam^k delta_{j+k}; at game end the last h afterstates are
-    flushed with the errors available (Alg. 3, FINALLY). In TC mode E and A accumulate Delta (Alg. 4)."""
+    flushed with the errors available (Alg. 3, FINALLY). In TC mode E and A accumulate Delta (Alg. 4).
+    Game g starts from the wall board starts[(seed0 + g) % len(starts)] plus two spawned tiles, so one network can
+    train on several wall layouts (wall rules must be on: WALLS set, e.g. WALLS=- for no fixed wall)."""
     LEFT, RIGHT, SCORE = tabs
     nblk = n_games // log_every
     log = np.zeros((nblk, 3), np.float64)
@@ -159,7 +168,7 @@ def td_train_delayed(n_games, seed0, mode, alpha, beta, lam, h, use_lt, W, L, E,
     deltas = np.empty(200000, np.float64)
     for g in range(n_games):
         np.random.seed(seed0 + g)
-        b = init_board()
+        b = spawn(spawn(starts[(seed0 + g) % starts.shape[0]]))  # one start board: identical to init_board()
         T = 0
         score = 0.0
         while True:
