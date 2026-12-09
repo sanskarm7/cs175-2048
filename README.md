@@ -22,6 +22,10 @@ Test seeds never used for training or tuning; n-tuple numbers are 3 training run
 - Unchanged agents: flat MC 66 / 54 / 39%, heuristic 50 / 38 / 15%, nneonneo 42 / 29 / 14%, n-tuple 15-30 / 8-13 / 2-5%.
 - n-tuple retrained per board, depth 3: 139,253 / 139,438 / 113,752 points; beats nneonneo's unchanged agent on the edge and inner boards (2x on inner), loses on the corner board (176,521).
 - One n-tuple trained on normal + corner + edge boards: as good as specialists on those boards (better on edge), no transfer to unseen inner walls.
+- Two inner walls (cells 5 and 10): every unchanged agent collapses (best: flat MC 2,602); the retrained n-tuple reaches 8,565 (13,220 at depth 3).
+- Hand heuristic retuned per wall board: 1.5-2.1x its unchanged score (depth 2).
+
+**Demo:** `uv run python code/demo.py normal` or `uv run python code/demo.py walls` (three agents play the same seeded game side by side in a browser window; `--board corner|edge|inner|two`, `--terminal`).
 
 ## Setup
     brew install uv                          # or: curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -40,6 +44,7 @@ Run scripts from the repo root (e.g. `uv run python code/run_agent.py ...`); the
 - Training on several wall layouts: `WALLS=- LAYOUTS='none;0;1' UPDATE=delayed H=3 RUN=40 uv run python code/train_ntuple2.py gen_r0 tc 1.0 0.5 0 1.0e10` (test_layouts.py).
 - run_xexact.py, test_xexact_walls.py: nneonneo-exact expectimax on any board, and its wall checks.
 - diag_ntuple.py: prediction error and bias of an n-tuple network by game stage (largest tile).
+- demo.py: side-by-side demo of several agents on the same game, in a browser window or the terminal.
 - watch_game.py: watch any agent play live in the terminal, or save an animated HTML replay: `uv run python code/watch_game.py --agent heur --depth 3 --seed 7 --html replay.html`
 - run_xiao.py, test_xiao.py: run nneonneo/2048-ai (built separately) on our engine; check our rebuild picks the same moves.
 - mcts.py, run_mcts.py: UCT MCTS with chance nodes. `uv run python run_mcts.py <label> <sims> <C> <K> <first_seed> <n> [threads]`
